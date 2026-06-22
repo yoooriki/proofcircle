@@ -1,0 +1,11 @@
+node_modules
+.next
+artifacts
+cache
+coverage
+.pnpm-store
+typechain-types
+.env
+.env.local
+*.log
+*.tsbuildinfo
