@@ -16,7 +16,7 @@
 
 ## Additional acceptance evidence
 
-- `pnpm test` passes ESLint, TypeScript checking, and 17 Solidity behavior tests.
+- `pnpm test` passes ESLint, TypeScript checking, and 18 Solidity behavior tests.
 - `pnpm build` creates the production Next.js application without warnings.
 - `pnpm deploy:local` deploys the current contract successfully.
 - Fee-on-transfer tokens are rejected so advertised rewards cannot be

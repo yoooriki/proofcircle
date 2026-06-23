@@ -159,6 +159,16 @@ describe("ProofCircle", function () {
     expect(await token.balanceOf(owner.address)).to.equal(0);
   });
 
+  it("does not allow rewards locked in treasury tasks to be withdrawn", async function () {
+    const { proofCircle, owner, reward } = await deployFixture();
+    await proofCircle.fundCircle(1, reward);
+    await proofCircle.createTreasuryTask(1, "ipfs://locked-task", reward);
+
+    await expect(
+      proofCircle.withdrawCircleFunds(1, owner.address, reward),
+    ).to.be.revertedWithCustomError(proofCircle, "InsufficientTreasury");
+  });
+
   it("restricts treasury spending and withdrawals to the Circle owner", async function () {
     const { proofCircle, owner, contributor, reward } = await deployFixture();
     await proofCircle.fundCircle(1, reward);
