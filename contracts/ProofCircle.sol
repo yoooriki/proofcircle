@@ -68,6 +68,7 @@ contract ProofCircle {
     error TransferFailed();
     error UnsupportedToken();
     error InsufficientTreasury();
+    error ImpossibleThreshold();
 
     event CircleCreated(
         uint256 indexed circleId,
@@ -163,6 +164,9 @@ contract ProofCircle {
         Circle storage circle = circles[circleId];
         if (!isMember[circleId][msg.sender]) revert Unauthorized();
         if (bytes(metadataURI).length == 0) revert InvalidInput();
+        if (circle.memberCount <= circle.verificationThreshold) {
+            revert ImpossibleThreshold();
+        }
 
         if (reward > 0) {
             if (circle.rewardToken == address(0)) revert InvalidInput();
@@ -192,6 +196,9 @@ contract ProofCircle {
         uint96 reward
     ) external onlyCircleOwner(circleId) returns (uint256 taskId) {
         if (bytes(metadataURI).length == 0) revert InvalidInput();
+        if (circles[circleId].memberCount <= circles[circleId].verificationThreshold) {
+            revert ImpossibleThreshold();
+        }
         if (reward > treasuryBalance[circleId]) revert InsufficientTreasury();
 
         treasuryBalance[circleId] -= reward;

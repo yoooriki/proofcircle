@@ -29,6 +29,35 @@ describe("ProofCircle", function () {
     };
   }
 
+  it("creates a Circle with the creator as owner and first member", async function () {
+    const [owner] = await ethers.getSigners();
+    const ProofCircle = await ethers.getContractFactory("ProofCircle");
+    const proofCircle = await ProofCircle.deploy();
+
+    await proofCircle.createCircle("ipfs://circle", ethers.ZeroAddress, 1);
+    const circle = await proofCircle.circles(1);
+
+    expect(circle.owner).to.equal(owner.address);
+    expect(circle.memberCount).to.equal(1);
+    expect(await proofCircle.isMember(1, owner.address)).to.equal(true);
+    expect(await proofCircle.memberAt(1, 0)).to.equal(owner.address);
+  });
+
+  it("allows only the owner to add unique members", async function () {
+    const [owner, member, outsider] = await ethers.getSigners();
+    const ProofCircle = await ethers.getContractFactory("ProofCircle");
+    const proofCircle = await ProofCircle.deploy();
+    await proofCircle.createCircle("ipfs://circle", ethers.ZeroAddress, 1);
+
+    await expect(
+      proofCircle.connect(outsider).addMember(1, member.address),
+    ).to.be.revertedWithCustomError(proofCircle, "Unauthorized");
+    await proofCircle.connect(owner).addMember(1, member.address);
+    await expect(
+      proofCircle.connect(owner).addMember(1, member.address),
+    ).to.be.revertedWithCustomError(proofCircle, "AlreadyMember");
+  });
+
   it("completes the contribution loop and releases the reward", async function () {
     const {
       proofCircle,
@@ -46,6 +75,7 @@ describe("ProofCircle", function () {
     await proofCircle.connect(verifierOne).verifyContribution(1);
 
     expect((await proofCircle.tasks(1)).state).to.equal(2);
+    expect((await proofCircle.tasks(1)).verificationCount).to.equal(1);
 
     await expect(proofCircle.connect(verifierTwo).verifyContribution(1))
       .to.emit(proofCircle, "ContributionAttested")
@@ -54,6 +84,10 @@ describe("ProofCircle", function () {
     expect((await proofCircle.tasks(1)).state).to.equal(3);
     expect(await token.balanceOf(contributor.address)).to.equal(reward);
     expect(await proofCircle.attestationCount(contributor.address)).to.equal(1);
+    const attestation = await proofCircle.attestationAt(contributor.address, 0);
+    expect(attestation.circleId).to.equal(1);
+    expect(attestation.taskId).to.equal(1);
+    expect(attestation.metadataURI).to.equal("ipfs://task");
     expect(await proofCircle.reputation(contributor.address)).to.equal(100);
     expect(await proofCircle.contributorCount()).to.equal(1);
     expect(await proofCircle.contributorAt(0)).to.equal(contributor.address);
@@ -151,6 +185,75 @@ describe("ProofCircle", function () {
     ).to.be.revertedWithCustomError(proofCircle, "Unauthorized");
   });
 
+  it("rejects tasks whose verification threshold cannot be satisfied", async function () {
+    const ProofCircle = await ethers.getContractFactory("ProofCircle");
+    const proofCircle = await ProofCircle.deploy();
+    await proofCircle.createCircle("ipfs://circle", ethers.ZeroAddress, 1);
+
+    await expect(
+      proofCircle.createTask(1, "ipfs://task", 0),
+    ).to.be.revertedWithCustomError(proofCircle, "ImpossibleThreshold");
+  });
+
+  it("blocks non-members from creating and claiming tasks", async function () {
+    const { proofCircle, owner, reward } = await deployFixture();
+    const [, , , , outsider] = await ethers.getSigners();
+
+    await expect(
+      proofCircle.connect(outsider).createTask(1, "ipfs://task", 0),
+    ).to.be.revertedWithCustomError(proofCircle, "Unauthorized");
+
+    await proofCircle.connect(owner).createTask(1, "ipfs://task", reward);
+    await expect(
+      proofCircle.connect(outsider).claimTask(1),
+    ).to.be.revertedWithCustomError(proofCircle, "Unauthorized");
+  });
+
+  it("blocks non-contributors from submitting proof", async function () {
+    const { proofCircle, owner, contributor, verifierOne, reward } =
+      await deployFixture();
+    await proofCircle.connect(owner).createTask(1, "ipfs://task", reward);
+    await proofCircle.connect(contributor).claimTask(1);
+
+    await expect(
+      proofCircle.connect(verifierOne).submitWork(1, "ipfs://wrong"),
+    ).to.be.revertedWithCustomError(proofCircle, "Unauthorized");
+  });
+
+  it("does not allow an already claimed task to be claimed again", async function () {
+    const { proofCircle, owner, contributor, verifierOne, reward } =
+      await deployFixture();
+    await proofCircle.connect(owner).createTask(1, "ipfs://task", reward);
+    await proofCircle.connect(contributor).claimTask(1);
+
+    await expect(
+      proofCircle.connect(verifierOne).claimTask(1),
+    ).to.be.revertedWithCustomError(proofCircle, "InvalidState");
+  });
+
+  it("does not allow a completed task to be cancelled or modified", async function () {
+    const {
+      proofCircle,
+      owner,
+      contributor,
+      verifierOne,
+      verifierTwo,
+      reward,
+    } = await deployFixture();
+    await proofCircle.connect(owner).createTask(1, "ipfs://task", reward);
+    await proofCircle.connect(contributor).claimTask(1);
+    await proofCircle.connect(contributor).submitWork(1, "ipfs://proof");
+    await proofCircle.connect(verifierOne).verifyContribution(1);
+    await proofCircle.connect(verifierTwo).verifyContribution(1);
+
+    await expect(
+      proofCircle.connect(owner).cancelTask(1),
+    ).to.be.revertedWithCustomError(proofCircle, "InvalidState");
+    await expect(
+      proofCircle.connect(contributor).submitWork(1, "ipfs://replacement"),
+    ).to.be.revertedWithCustomError(proofCircle, "Unauthorized");
+  });
+
   it("prevents duplicate verification", async function () {
     const { proofCircle, owner, contributor, verifierOne, reward } =
       await deployFixture();
@@ -187,7 +290,7 @@ describe("ProofCircle", function () {
   });
 
   it("rejects fee-on-transfer tokens that would underfund escrow", async function () {
-    const [owner] = await ethers.getSigners();
+    const [owner, member] = await ethers.getSigners();
     const FeeToken = await ethers.getContractFactory("MockFeeToken");
     const feeToken = await FeeToken.deploy();
     const ProofCircle = await ethers.getContractFactory("ProofCircle");
@@ -201,6 +304,7 @@ describe("ProofCircle", function () {
       await feeToken.getAddress(),
       1,
     );
+    await proofCircle.addMember(1, member.address);
 
     await expect(
       proofCircle.createTask(1, "ipfs://task", reward),

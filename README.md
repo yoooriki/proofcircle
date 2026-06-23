@@ -30,15 +30,35 @@ and is designed to graduate to Arbitrum One.
 
 ## Structure
 
-- `app/` — Next.js product demo
-- `components/` — reusable UI
+- `app/` — multi-page Next.js product
+- `components/` — reusable product, wallet, task, Circle, graph, and profile UI
 - `contracts/ProofCircle.sol` — core protocol contract
 - `test/ProofCircle.test.js` — contract behavior tests
+- `lib/generated/proofCircleAbi.ts` — ABI generated from the Hardhat artifact
 - `docs/PRODUCT.md` — product and hackathon scope
 - `docs/DEMO.md` — three-minute judging walkthrough
 - `docs/ARCHITECTURE.md` — system and trust model
 - `docs/SUBMISSION.md` — ready-to-use HackQuest submission copy
 - `docs/COMPLETION.md` — requirement-by-requirement MVP audit
+- `ProofCircle_Optimized_README.md` — complete product specification
+
+## Product routes
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Product landing page |
+| `/dashboard` | Live protocol metrics, tasks, reputation, and quick actions |
+| `/circles` | Circle directory |
+| `/circles/create` | Circle creation flow |
+| `/circles/[circleId]` | Circle detail, members, treasury, and tasks |
+| `/circles/[circleId]/members` | Member management |
+| `/circles/[circleId]/tasks/create` | Wallet- or treasury-funded task creation |
+| `/circles/[circleId]/tasks/[taskId]` | Task lifecycle, proof, verification, and AI matching |
+| `/circles/[circleId]/treasury` | Funding and unlocked-fund withdrawal |
+| `/leaderboard` | Global verified-contributor ranking |
+| `/profile/[address]` | REP and contribution attestations |
+| `/graph` | Circle collaboration graph |
+| `/demo` | Judge-ready walkthrough and setup guidance |
 
 ## Backend architecture
 
@@ -238,10 +258,20 @@ pnpm install
 pnpm dev
 ```
 
-Contract tests:
+Quality gates:
 
 ```bash
+pnpm lint
 pnpm test
+pnpm build
+```
+
+`pnpm test` runs ESLint, TypeScript checking, and the Hardhat contract suite.
+
+Regenerate the frontend ABI after changing the contract:
+
+```bash
+pnpm compile
 ```
 
 Copy `.env.example` to `.env.local` before connecting the UI to a deployed

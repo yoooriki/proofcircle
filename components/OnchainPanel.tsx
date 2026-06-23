@@ -28,6 +28,7 @@ type Action =
   | "circle"
   | "member"
   | "fund"
+  | "withdraw"
   | "task"
   | "claim"
   | "submit"
@@ -40,6 +41,7 @@ const actionLabels: Record<Action, string> = {
   circle: "Create Circle",
   member: "Invite member",
   fund: "Fund treasury",
+  withdraw: "Withdraw treasury",
   task: "Create task",
   claim: "Claim task",
   submit: "Submit work",
@@ -53,6 +55,9 @@ export function OnchainPanel() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("Community");
+  const [skills, setSkills] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [proofType, setProofType] = useState("github");
   const [rewardToken, setRewardToken] = useState<string>(zeroAddress);
   const [threshold, setThreshold] = useState("2");
   const [circleId, setCircleId] = useState("1");
@@ -75,7 +80,7 @@ export function OnchainPanel() {
     query: {
       enabled:
         isContractConfigured &&
-        (action === "task" || action === "fund") &&
+        (action === "task" || action === "fund" || action === "withdraw") &&
         selectedCircleId > 0n,
     },
   });
@@ -87,7 +92,7 @@ export function OnchainPanel() {
     functionName: "decimals",
     query: {
       enabled:
-        (action === "task" || action === "fund") &&
+        (action === "task" || action === "fund" || action === "withdraw") &&
         circleRewardToken !== zeroAddress,
     },
   });
@@ -97,7 +102,7 @@ export function OnchainPanel() {
     functionName: "symbol",
     query: {
       enabled:
-        (action === "task" || action === "fund") &&
+        (action === "task" || action === "fund" || action === "withdraw") &&
         circleRewardToken !== zeroAddress,
     },
   });
@@ -138,7 +143,7 @@ export function OnchainPanel() {
     query: {
       enabled:
         isContractConfigured &&
-        action === "task" &&
+        (action === "task" || action === "withdraw") &&
         selectedCircleId > 0n,
     },
   });
@@ -184,9 +189,12 @@ export function OnchainPanel() {
       void circleCount.refetch();
       void taskCount.refetch();
       void attestationCount.refetch();
+      window.dispatchEvent(new Event("proofcircle:confirmed"));
     }
     setIntent(null);
     reset();
+    // Refetch helpers are stable Wagmi query methods; rerun only after receipt state changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [receipt.isSuccess]);
 
   useEffect(() => {
@@ -194,13 +202,18 @@ export function OnchainPanel() {
       event: Event,
     ) {
       const detail = (
-        event as CustomEvent<{ action: Action; taskId?: string }>
+        event as CustomEvent<{
+          action: Action;
+          circleId?: string;
+          taskId?: string;
+        }>
       ).detail;
       if (!detail || !(detail.action in actionLabels)) {
         return;
       }
       reset();
       setNotice("");
+      if (detail.circleId) setCircleId(detail.circleId);
       if (detail.taskId) setTaskId(detail.taskId);
       setAction(detail.action);
     }
@@ -216,6 +229,15 @@ export function OnchainPanel() {
       name: name.trim(),
       description: description.trim() || undefined,
       category: actionName === "task" ? category : undefined,
+      skills:
+        actionName === "task"
+          ? skills
+              .split(",")
+              .map((skill) => skill.trim().toLowerCase())
+              .filter(Boolean)
+          : undefined,
+      deadline: actionName === "task" && deadline ? deadline : undefined,
+      proofType: actionName === "task" ? proofType : undefined,
     });
 
     if (actionName === "circle") {
@@ -239,6 +261,16 @@ export function OnchainPanel() {
         ...shared,
         functionName: "fundCircle",
         args: [BigInt(circleId), rewardUnits],
+      });
+    } else if (actionName === "withdraw") {
+      writeContract({
+        ...shared,
+        functionName: "withdrawCircleFunds",
+        args: [
+          BigInt(circleId),
+          memberAddress as `0x${string}`,
+          rewardUnits,
+        ],
       });
     } else if (actionName === "task" && fundingSource === "treasury") {
       writeContract({
@@ -394,15 +426,18 @@ export function OnchainPanel() {
                 </label>
               </>
             )}
-            {(action === "member" || action === "task" || action === "fund") && (
+            {(action === "member" ||
+              action === "task" ||
+              action === "fund" ||
+              action === "withdraw") && (
               <label>
                 Circle ID
                 <input required min="1" type="number" value={circleId} onChange={(event) => setCircleId(event.target.value)} />
               </label>
             )}
-            {action === "member" && (
+            {(action === "member" || action === "withdraw") && (
               <label>
-                Member wallet
+                {action === "member" ? "Member wallet" : "Recipient wallet"}
                 <input
                   required
                   pattern="0x[a-fA-F0-9]{40}"
@@ -412,7 +447,9 @@ export function OnchainPanel() {
                 />
               </label>
             )}
-            {(action === "task" || action === "fund") && (
+            {(action === "task" ||
+              action === "fund" ||
+              action === "withdraw") && (
               <>
                 {action === "task" && (
                   <>
@@ -424,6 +461,32 @@ export function OnchainPanel() {
                         <option>Design</option>
                         <option>Content</option>
                         <option>Research</option>
+                      </select>
+                    </label>
+                    <label>
+                      Required skills
+                      <input
+                        placeholder="nextjs, wagmi, design"
+                        value={skills}
+                        onChange={(event) => setSkills(event.target.value)}
+                      />
+                      <small>Comma-separated skills power collaborator matching.</small>
+                    </label>
+                    <label>
+                      Deadline
+                      <input
+                        type="date"
+                        value={deadline}
+                        onChange={(event) => setDeadline(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Expected proof
+                      <select value={proofType} onChange={(event) => setProofType(event.target.value)}>
+                        <option value="github">GitHub</option>
+                        <option value="demo">Live demo</option>
+                        <option value="document">Document</option>
+                        <option value="ipfs">IPFS artifact</option>
                       </select>
                     </label>
                     <label>
@@ -450,7 +513,7 @@ export function OnchainPanel() {
                         : `${tokenSymbol.data ?? "ERC-20"} · ${circleRewardToken.slice(0, 8)}…`}
                   </strong>
                 </div>
-                {action === "task" && (
+                {(action === "task" || action === "withdraw") && (
                   <div className="tokenContext">
                     <span>Treasury balance</span>
                     <strong>
@@ -463,7 +526,11 @@ export function OnchainPanel() {
                   </div>
                 )}
                 <label>
-                  {action === "fund" ? "Deposit amount" : "Reward amount"}
+                  {action === "fund"
+                    ? "Deposit amount"
+                    : action === "withdraw"
+                      ? "Withdrawal amount"
+                      : "Reward amount"}
                   <input
                     required
                     min="0"
@@ -495,7 +562,9 @@ export function OnchainPanel() {
               </label>
             )}
 
-            {action === "member" && memberAddress && !isAddress(memberAddress) && (
+            {(action === "member" || action === "withdraw") &&
+              memberAddress &&
+              !isAddress(memberAddress) && (
               <p className="formError">Enter a valid EVM wallet address.</p>
             )}
             {error && <p className="formError">{error.message}</p>}
@@ -513,8 +582,12 @@ export function OnchainPanel() {
               className="primary modalSubmit"
               disabled={
                 busy ||
-                (action === "member" && !isAddress(memberAddress)) ||
-                ((action === "task" || action === "fund") && circle.isLoading) ||
+                ((action === "member" || action === "withdraw") &&
+                  !isAddress(memberAddress)) ||
+                ((action === "task" ||
+                  action === "fund" ||
+                  action === "withdraw") &&
+                  circle.isLoading) ||
                 (action === "fund" &&
                   (circleRewardToken === zeroAddress || rewardUnits === 0n)) ||
                 (action === "task" &&
@@ -523,7 +596,10 @@ export function OnchainPanel() {
                   circleRewardToken === zeroAddress) ||
                 (action === "task" &&
                   fundingSource === "treasury" &&
-                  rewardUnits > (treasury.data ?? 0n))
+                  rewardUnits > (treasury.data ?? 0n)) ||
+                (action === "withdraw" &&
+                  (rewardUnits === 0n ||
+                    rewardUnits > (treasury.data ?? 0n)))
               }
             >
               {busy && <LoaderCircle className="spinner" size={17} />}

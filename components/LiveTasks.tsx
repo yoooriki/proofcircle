@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Clock3, ExternalLink, LoaderCircle } from "lucide-react";
+import { useEffect } from "react";
 import { zeroAddress } from "viem";
 import { useAccount, useReadContract, useReadContracts } from "wagmi";
 import {
@@ -53,7 +54,7 @@ function openAction(action: string, taskId: bigint) {
     ?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-export function LiveTasks() {
+export function LiveTasks({ circleId }: { circleId?: bigint }) {
   const { address, isConnected } = useAccount();
   const taskCount = useReadContract({
     address: proofCircleAddress,
@@ -63,7 +64,7 @@ export function LiveTasks() {
   });
 
   const taskIds = Array.from(
-    { length: Math.min(Number(taskCount.data ?? 0n), 5) },
+    { length: Math.min(Number(taskCount.data ?? 0n), circleId ? 50 : 5) },
     (_, index) => (taskCount.data ?? 0n) - BigInt(index),
   );
   const tasks = useReadContracts({
@@ -75,6 +76,15 @@ export function LiveTasks() {
     })),
     query: { enabled: isContractConfigured && taskIds.length > 0 },
   });
+
+  useEffect(() => {
+    const refresh = () => {
+      void taskCount.refetch();
+      void tasks.refetch();
+    };
+    window.addEventListener("proofcircle:confirmed", refresh);
+    return () => window.removeEventListener("proofcircle:confirmed", refresh);
+  }, [taskCount, tasks]);
 
   if (!isContractConfigured) {
     return (
@@ -118,6 +128,7 @@ export function LiveTasks() {
           proofURI,
           verificationCount,
         ] = result.result;
+        if (circleId && result.result[0] !== circleId) return null;
         const status = states[Number(state)] ?? states[0];
         const metadata = decodeMetadata(metadataURI);
         const resolvedProof = proofLink(proofURI);

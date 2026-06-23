@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   ArrowUpRight,
   Check,
@@ -20,15 +21,6 @@ import { LiveCircles } from "@/components/LiveCircles";
 import { ReputationNetwork } from "@/components/ReputationNetwork";
 
 export default function Home() {
-  const openAction = (action: "circle" | "task") => {
-    window.dispatchEvent(
-      new CustomEvent("proofcircle:action", { detail: { action } }),
-    );
-    document
-      .getElementById("onchain-actions")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
-
   return (
     <main className="shell">
       <aside className="sidebar">
@@ -38,10 +30,10 @@ export default function Home() {
         </div>
 
         <nav>
-          <button className="navItem active"><LayoutGrid size={18} /> Overview</button>
-          <button className="navItem"><CircleDot size={18} /> Circles</button>
-          <button className="navItem"><Check size={18} /> Tasks</button>
-          <button className="navItem"><Gem size={18} /> Reputation</button>
+          <Link className="navItem active" href="/"><LayoutGrid size={18} /> Overview</Link>
+          <Link className="navItem" href="/circles"><CircleDot size={18} /> Circles</Link>
+          <Link className="navItem" href="/dashboard"><Check size={18} /> Tasks</Link>
+          <Link className="navItem" href="/leaderboard"><Gem size={18} /> Reputation</Link>
         </nav>
 
         <div className="sidebarBottom">
@@ -71,12 +63,12 @@ export default function Home() {
               <h1>Reputation earned<br />by <em>doing.</em></h1>
               <p>Coordinate meaningful work, verify it together, and build a contribution record that belongs to you.</p>
               <div className="heroActions">
-                <button className="primary" onClick={() => openAction("task")}>
-                  <Plus size={18} /> Create a task
-                </button>
-                <button className="secondary" onClick={() => openAction("circle")}>
+                <Link className="primary" href="/dashboard">
+                  <Plus size={18} /> Open dashboard
+                </Link>
+                <Link className="secondary" href="/circles">
                   Start a Circle <ArrowUpRight size={17} />
-                </button>
+                </Link>
               </div>
             </div>
 
